@@ -83,15 +83,41 @@ class ApiScoutTestSuite(unittest.TestCase):
         binary[1:7] = b"\xff\x15" + struct.pack("<I", 0x400020)
         binary[8:14] = b"\xff\x25" + struct.pack("<I", 0x400020)
         binary[21:27] = b"\xff\x15" + struct.pack("<i", 0x10 - 0x1B)
+        binary[32:38] = b"\xff\x15" + struct.pack("<I", 0x400000)
         binary[58:64] = b"\xff\x25" + struct.pack("<I", 0x400000 + 63)
         binary += b"\xff\x25\x01\x00\x00"
         binary = bytes(binary)
         targets = {0x20, 0x10, 63, 0}
-        expected = {32: {0x20: {1, 8}, 63: {58}}, 64: {0x10: {21}}}
+        expected = {32: {0: {32}, 0x20: {1, 8}, 63: {58}}, 64: {0x10: {21}}}
         self.assertEqual(expected, scout._getCodeReferences(binary, targets))
         self.assertEqual({32: {}, 64: {}}, scout._getCodeReferences(binary, set()))
         with mock.patch.object(scout_module, "numpy_search", None):
             self.assertEqual(expected, scout._getCodeReferences(binary, targets))
+
+    def testCallersInAnotherRegion(self):
+        scout = ApiScout()
+        scout.setBaseAddress(0x401000)
+        scout.has_64bit = True
+        dll = "kernel32.dll_0x10000000"
+        api32, api64 = 0x71AB1000, 0x7FF800001010
+        scout.api_maps["test"] = {api32: (dll, "CreateFileW", 32), api64: (dll, "WriteFile", 64)}
+        slots = struct.pack("<I4xQ", api32, api64)
+        calls = (
+            b"\xff\x15"
+            + struct.pack("<I", 0x402000)
+            + b"\x90\x90"
+            + b"\xff\x25"
+            + struct.pack("<i", 0x402008 - 0x40400E)
+        )
+        results = scout.crawlRegions(iter([(0x404000, calls), (0x402000, slots)]))
+        self.assertEqual(
+            [
+                (0x1000, api32, dll, "CreateFileW", 32, None, 2, {0x3000}),
+                (0x1008, api64, dll, "WriteFile", 64, None, 2, {0x3008}),
+            ],
+            results["test"],
+        )
+        self.assertEqual(2, len(scout.filterByConfidence(results, 20)["test"]))
 
     def testResolveAddressCandidates(self):
         scout = ApiScout()
@@ -369,6 +395,15 @@ class ApiScoutTestSuite(unittest.TestCase):
         )
         self.assertEqual(10, scout.getConfidences({"a": [entry]})["a"][(0x100, 32)])
 
+    def testOverlappingCandidateDoesNotBreakPointerTableConfidence(self):
+        scout = ApiScout()
+        hits = [
+            (offset, 0x71AB1000 + offset, "a.dll", "Api", 32, None, 1, set()) for offset in (0x100, 0x101, 0x104, 0x108)
+        ]
+        scores = scout.getConfidences({"db": hits})["db"]
+        self.assertEqual([60, 60, 60], [scores[(offset, 32)] for offset in (0x100, 0x104, 0x108)])
+        self.assertLess(scores[(0x101, 32)], 20)
+
     def testFilterByConfidence(self):
         scout = ApiScout()
         iat = [(0x500 + 4 * i, 0x7C000000 + i, "a.dll_0x1000", f"Api{i}", 32, None, 1, set()) for i in range(3)]
@@ -454,6 +489,52 @@ class ApiScoutTestSuite(unittest.TestCase):
         scout.api_maps["db"] = {0x1000: ("a.dll", "VirtualProtect", 32)}
         self.assertIsNot(first_finder, scout._getDynamicFinder())
         self.assertIs(scout._getDynamicFinder(), scout._getDynamicFinder())
+
+    def testVectorCountsForwardedExports(self):
+        """a pointer to the export that ole32.dll forwards to sets the bit of ole32.dll, also for an API found by name"""
+        from apiscout.DynamicApis import DynamicApi
+
+        db = {
+            "os_name": "Test Windows",
+            "dlls": {
+                "64_10.0_ole32.dll_0x180000000": {
+                    "aslr_offset": 0,
+                    "base_address": 0x7FF800000000,
+                    "bitness": 64,
+                    # a forwarder: the address is the one of its string in the export directory
+                    "exports": [{"address": 0x9000, "name": "CoCreateInstance", "ordinal": 1}],
+                },
+                "64_10.0_combase.dll_0x180000000": {
+                    "aslr_offset": 0,
+                    "base_address": 0x7FF810000000,
+                    "bitness": 64,
+                    "exports": [
+                        {"address": 0x1000, "name": "CoCreateInstance", "ordinal": 1},
+                        {"address": 0x2000, "name": "RoInitialize", "ordinal": 2},
+                    ],
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            db_path = os.path.join(directory, "db.json")
+            with open(db_path, "w", encoding="utf-8") as f_db:
+                json.dump(db, f_db)
+            scout = ApiScout(db_path)
+        scout.loadWinApi1024()
+        scout.setBaseAddress(0)
+        results = scout.crawl(struct.pack("<QQ", 0x7FF810001000, 0x7FF810002000))
+        self.assertEqual(
+            [("combase.dll_0x180000000", "CoCreateInstance"), ("combase.dll_0x180000000", "RoInitialize")],
+            [(row[2], row[3]) for row in results["Test Windows"]],
+        )
+        vector = scout.getWinApi1024Vectors(results)["Test Windows"]
+        self.assertEqual((2, 1), (vector["num_unique_apis"], vector["in_api_vector"]))
+        self.assertEqual(["ole32.dll!CoCreateInstance"], scout._apivector.getListFromApiVector(vector["vector"]))
+        # the name of the API is exported by both DLLs: it stays one API, whichever of them the name is found for
+        for dlls in (("ole32.dll", "combase.dll"), ("combase.dll",)):
+            dynamic = {"Test Windows": [DynamicApi(0x100, "string", "ascii", None, "CoCreateInstance", dlls)]}
+            combined = scout.addDynamicApisToResults(results, dynamic)
+            self.assertEqual(vector, scout.getWinApi1024Vectors(combined)["Test Windows"])
 
     def testCompleteCoverage(self):
         scout = ApiScout()

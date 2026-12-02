@@ -17,9 +17,32 @@ hits that were reported before, which a release says here.
 - `apiscout scan --json`: `apivector_db` names the API DB that `apivector` comes from, which a scan with several `--db` picks by the number of WinApi1024 APIs it covers.
 - DB builder and DllDownloader: `--def32` and `--def64` take the module-definition (`.def`) file of a DLL and use it to name the exports it has by ordinal only. `mfc42.dll` has about 6,400 of them, which a DB listed as `None<ordinal>` until now. A DEF file of the other bitness, or one that names an export otherwise than the DLL, is not used (#7).
 
+### Changed
+
+- ApiVector: an API that `ole32.dll`, `netapi32.dll` or `secur32.dll` forwards to another DLL sets its bit. The WinApi1024 definition lists an API under the DLL that programs import it from, a dump holds the pointer into the DLL with the code, so these bits were never set for dumps of the Windows versions that forward, and the vector of a sample depended on where it was dumped. The exports of the DLLs with the code now count as the API of the same name that the definition lists for the forwarding DLL (`FORWARDED_DLLS` in `ApiVector.py`):
+   * `netapi32.dll`, since Windows 7: most of its 21 APIs of the definition (`NetUserAdd`, `NetShareEnum`, `NetApiBufferFree`...) are in `samcli.dll`, `srvcli.dll`, `netutils.dll` and `wkscli.dll`. Two more are in `schedcli.dll` and `browcli.dll`, which only a DB built without `--filter` has.
+   * `secur32.dll`, since Windows 7: all of its 5 are in `sspicli.dll`.
+   * `ole32.dll`, since Windows 8: `CoCreateInstance`, `CoInitializeEx`, `CoUninitialize` and 7 more are in `combase.dll`, which the example DBs of Windows Server 2022 and Windows 11 have.
+   * The APIs a scan lists do not change, no vector loses a bit, and an API found in both DLLs is counted once (it was two of the unique APIs before). Of 380 Malpedia dumps, 21 gain 1 to 6 bits, all of them Windows 7 dumps, for `netapi32.dll` and `secur32.dll`. Of 404 import tables resolved the way Windows 11 forwards them, 135 gain 1 to 11, mostly for COM. A collection built by an older version has these vectors without the bits, `apiscout collect` builds it again. The Malpedia collection that `apiscout update` downloads gets the bits once Malpedia builds it with this version, until then a dump that gains bits scores slightly lower against it.
+
+- Shorter README with a runnable example and separate usage, database, and integration guides.
+- Shared database discovery across the CLI and integrations. Plugin results show hit confidence and can be filtered before annotation.
+- `collect` recognizes minidumps and uses the same DLL placement logic as `scan`. Use `--refresh` to rescan cached paths and `--jobs` to limit workers.
+- Fixed missed pointer references and incorrect confidence in flat and sparse captures. Text collection matches now report zero overlap without suggesting a best sample.
+- Collection updates validate downloads before replacement. Scan output cannot overwrite its inputs.
+- The DB builder parses custom DLL paths statically by default. Use `--load-dlls` for trusted custom DLLs on Windows. Default filenames include the full Windows version, and DB writes are atomic.
+- ApiQR writes standalone HTML by default, and hover labels work offline.
+
 ### Fixed
 
+- ApiVector: an API of a DLL whose name in the API DB has no `_0x<load address>` at the end sets its bit. The DLL name was cut at its last `_`, so `kernel32.dll` was not recognized and `msvcp_win.dll` was taken for `msvcp`.
 - IDA plugin: the ApiScout view stays open when `ida_scout.py` is started with `-S`. It was opened while IDA was still loading, and IDA closed it again when it restored its window layout.
+- Handle early stdout pipe closure on Windows without an error or shutdown traceback.
+- `match` and `scan --collection` no longer fail with `-o FILE`, or on a terminal or pipe that is strict about its encoding, when a sample name of the collection is not valid UTF-8. A file and a UTF-8 terminal or pipe get the name as the bytes it has in the collection, another encoding gets them as backslash escapes.
+- `update` reports an answer of Malpedia that is not JSON as an answer it does not understand, not as a failed request.
+- Binary Ninja plugin: an import table that the linear sweep took for code is annotated. The calls through the first pointer under such a function counted as references to its code, so every pointer under it was skipped as part of an instruction, 53 of 71 imports in a PlugX dump. Only reads and writes of a pointer at the start of the function are no longer taken for references: code that is called, jumped to or has its address taken is left alone as before.
+- Binary Ninja plugin: a report lists at most 2,000 API references, those with the highest confidence, and the status bar shows the progress of an annotation of more than 500 references. A report of 24,000 chance hits froze Binary Ninja for about a minute.
+- `update` reads a token file that PowerShell or Notepad stored as UTF-16 or with a byte order mark, and refuses one that holds more than the token. Until now a second line in the file ended in an error message that showed the token.
 
 ## [3.0.0] - 2026-11-18
 
