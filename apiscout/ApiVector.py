@@ -13,6 +13,7 @@
 import contextlib
 import logging
 import math
+import operator
 import os
 import re
 from operator import and_, itemgetter, or_
@@ -26,6 +27,26 @@ try:
     NUMPY_AVAILABLE = True
 except ImportError:
     LOG.warning("numpy/scipy not available, which could otherwise speed up matching.")
+
+
+# The WinApi1024 definition names an API by the DLL that programs import it from. Windows moved the code of some of
+# these DLLs into others and left forwarders behind: netapi32.dll and secur32.dll forward since Windows 7, ole32.dll
+# forwards CoCreateInstance and other COM functions to combase.dll since Windows 8. The pointer in a memory dump goes
+# to the DLL with the code, so an export of that DLL counts as the API of the same name that the definition lists for
+# the DLL which forwards to it: DLL with the code -> DLL of the definition. The DLLs are listed and not their exports,
+# as a DLL does not forward the same APIs in every Windows version: the netapi32.dll of Windows 10 1507 forwards
+# NetServerEnum, the one of Windows 11 imports and calls it, and both call NetWkstaGetInfo of wkscli.dll themselves.
+FORWARDED_DLLS = {
+    "browcli.dll": "netapi32.dll",
+    "combase.dll": "ole32.dll",
+    "netutils.dll": "netapi32.dll",
+    "samcli.dll": "netapi32.dll",
+    "schedcli.dll": "netapi32.dll",
+    "srvcli.dll": "netapi32.dll",
+    "sspicli.dll": "secur32.dll",
+    "wkscli.dll": "netapi32.dll",
+}
+DLL_MAP_SUFFIX = re.compile(r"_(?:0x[0-9a-f]+|stubbedBitness)$", re.IGNORECASE)
 
 
 class ApiVector:
@@ -72,25 +93,45 @@ class ApiVector:
                 raise ValueError
         return winapi1024
 
+    @staticmethod
+    def parseCollection(lines, strict=False):
+        vectors = {}
+        for number, line in enumerate(lines, 1):
+            if not line.strip():
+                continue
+            fields = line.strip().split(";")
+            if len(fields) < 5 or (strict and (len(fields) != 5 or not all(fields[:2]))):
+                if strict:
+                    raise ValueError(f"Invalid collection row {number}.")
+                continue
+            family, sample = fields[0], fields[1].strip()
+            samples = vectors.setdefault(family, {})
+            if sample in samples:
+                if strict:
+                    raise ValueError(f"Duplicate sample {family}/{sample} in the collection.")
+                LOG.warning("Duplicate sample %s/%s in the collection. Using its first vector.", family, sample)
+                continue
+            samples[sample] = fields[4].strip()
+        return vectors
+
+    def validateCollection(self, lines):
+        collection = self.parseCollection(lines, strict=True)
+        if not collection:
+            raise ValueError("No vectors.")
+        for samples in collection.values():
+            for vector in samples.values():
+                self._getBitString(vector)
+
     def _loadCollectionData(self, collection_filepath):
-        vectors_by_family = {}
-        if collection_filepath:
-            if os.path.isfile(collection_filepath):
-                with open(collection_filepath, encoding="utf-8", errors="surrogateescape") as infile:
-                    for line in infile.readlines():
-                        fields = line.strip().split(";")
-                        if len(fields) < 5:
-                            continue
-                        family = fields[0]
-                        sample_path = fields[1].strip()
-                        compressed_api_vector = fields[4].strip()
-                        if family not in vectors_by_family:
-                            vectors_by_family[family] = {}
-                        vectors_by_family[family][sample_path] = compressed_api_vector
-            else:
-                LOG.error("Not a file: %s!", collection_filepath)
-                raise ValueError
-        return vectors_by_family
+        if not collection_filepath:
+            return {}
+        if not os.path.isfile(collection_filepath):
+            raise ValueError(f"Not a file: {collection_filepath}")
+        with open(collection_filepath, encoding="utf-8", errors="surrogateescape") as infile:
+            return self.parseCollection(infile)
+
+    def loadCollection(self, path):
+        return self._loadCollectionData(path)
 
     def getWinApi1024(self):
         return self._winapi1024
@@ -229,13 +270,8 @@ class ApiVector:
         return not isinstance(vector, str)
 
     def matchVectors(self, vector_a, vector_b):
-        # ensure binary representation and apply weights
-        if not self._isDecompressed(vector_a):
-            vector_a = self.decompress(vector_a)
-        vector_a = self._apply_weights(vector_a)
-        if not self._isDecompressed(vector_b):
-            vector_b = self.decompress(vector_b)
-        vector_b = self._apply_weights(vector_b)
+        vector_a = self._apply_weights(self._validatedVector(vector_a))
+        vector_b = self._apply_weights(self._validatedVector(vector_b))
         # calculate Jaccard index
         if NUMPY_AVAILABLE:
             maxPQ = np.sum(np.maximum(vector_a, vector_b))
@@ -282,27 +318,49 @@ class ApiVector:
     def _getBits(self, vector):
         if not self._isDecompressed(vector):
             vector = self.decompress(vector)
-        bits = [int(bit) for bit in vector]
+        bits = [int(bit) for bit in self._validatedVector(vector)]
         if len(bits) != len(self._winapi1024):
             raise ValueError(f"Not a valid ApiVector: expected {len(self._winapi1024)} bits, got {len(bits)}.")
         return bits
+
+    def _validatedVector(self, vector):
+        if isinstance(vector, str):
+            return self.decompress(vector)
+        try:
+            if NUMPY_AVAILABLE and isinstance(vector, np.ndarray):
+                if (
+                    vector.shape == (self._getVectorLength(),)
+                    and vector.dtype.kind in "biuf"
+                    and np.all((vector == 0) | (vector == 1))
+                ):
+                    return vector
+            elif len(vector) == self._getVectorLength():
+                # 0.0 and 1.0 are accepted as they always were in numpy arrays, strings and other values are not
+                bits = tuple(
+                    int(bit) if isinstance(bit, float) and bit in (0, 1) else operator.index(bit) for bit in vector
+                )
+                if all(bit in (0, 1) for bit in bits):
+                    return bits
+        except (TypeError, ValueError):
+            pass
+        raise ValueError(f"Not a valid ApiVector: expected {self._getVectorLength()} binary values.")
 
     def getCollectionVector(self, collection_filepath, family, sample):
         """The compressed ApiVector of a sample in a collection."""
         return self._loadCollectionData(collection_filepath)[family][sample]
 
     def matchVectorCollection(self, vector, collection_filepath):
-        collection_data = self._loadCollectionData(collection_filepath)
+        return self.matchLoadedCollection(vector, self.loadCollection(collection_filepath), collection_filepath)
+
+    def matchLoadedCollection(self, vector, collection_data, collection_filepath):
+        decompressed_vector = self._validatedVector(vector)
         results = {
             "vector": vector,
-            "confidence": self.getVectorConfidence(vector),
+            "confidence": self.getVectorConfidence(decompressed_vector),
             "collection_filepath": collection_filepath,
             "families_in_collection": len(collection_data),
             "vectors_in_collection": sum([len(samples) for family, samples in collection_data.items()]),
         }
-        decompressed_vector = vector
-        if not self._isDecompressed(vector):
-            decompressed_vector = self.decompress(vector)
         names = [(family, sample) for family, samples in collection_data.items() for sample in samples]
         sample_vectors = [sample_vector for samples in collection_data.values() for sample_vector in samples.values()]
         scores = self._matchAll(decompressed_vector, sample_vectors)
@@ -410,7 +468,7 @@ class ApiVector:
         for api_map_name, map_results in results.items():
             # imports by ordinal that could not be resolved to a name carry no information about the API
             uniquified[api_map_name] = set(
-                self._uniquify_api_name(t[2].rpartition("_")[0], t[3]) for t in map_results if t[3]
+                self._uniquify_api_name(DLL_MAP_SUFFIX.sub("", t[2]), t[3]) for t in map_results if t[3]
             )
         return uniquified
 
@@ -422,6 +480,14 @@ class ApiVector:
         api_name = api_name.split("@")[0]
         if api_name.endswith("A") or api_name.endswith("W"):
             api_name = api_name[:-1]
+        forwarding_dll = FORWARDED_DLLS.get(dll_name)
+        if (
+            forwarding_dll
+            and (forwarding_dll, api_name) in self._dllapi_set
+            and (dll_name, api_name) not in self._dllapi_set
+        ):
+            # the API of the definition, unless the definition lists this export of the DLL with the code itself
+            dll_name = forwarding_dll
         return dll_name, api_name
 
     def _apply_weights(self, vector):
