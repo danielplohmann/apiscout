@@ -32,7 +32,7 @@ cd apiscout
 python -m apiscout.db_builder --auto
 ```
 
-The builder uses the standard library and requires Python 3.10 or newer. The default output name includes the full Windows version, such as `10.0.19045_filtered.json`.
+The builder uses the standard library and requires Python 3.11 or newer, which Windows 7 has no build of. The default output name includes the full Windows version, such as `10.0.19045_filtered.json`.
 
 With `--paths`, the builder parses exports without loading the DLLs. Use `--load_addresses` to supply load addresses from a capture. On Windows, `--auto` loads the configured system DLLs to measure ASLR. To allow that behavior for trusted custom paths, pass `--load-dlls`. For older Windows versions, copy the DLLs to a supported system. Use `--paths` and `--filter` to choose which DLLs to include, `--os_name` and `--os_version` to describe the source system, and `--load_addresses` to supply its module list.
 

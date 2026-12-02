@@ -454,8 +454,8 @@ def scan_and_annotate(
 ):
     """Scan the view with the given API DBs and annotate all references found.
 
-    With distance > 0 only those with another reference within this many bytes. modules is the file with the module list that gives the load addresses
-    of the DLLs (lines of hex load address and DLL path, as `apiscout scan --modules`).
+    With distance > 0 only those with another reference within this many bytes. modules is the file with the module list
+    that gives the load addresses of the DLLs (lines of hex load address and DLL path, as `apiscout scan --modules`).
     min_confidence (0 to 100) limits annotation to hits at or above that score.
     Returns the state also kept in bv.session_data["apiscout"]:
     {"rows": rows found, "status": {row[:4]: outcome}, "annotated": number, "skipped": number}.

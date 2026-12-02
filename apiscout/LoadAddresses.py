@@ -198,7 +198,8 @@ class DumpImage:
 def find_dll_images(binary, base_address=0):
     """The DLL images in a flat dump with the address they are loaded at.
 
-    An image is a PE header at a page-aligned offset that has an export directory. A PE file at offset 0 is the image the dump was taken of and is not looked at.
+    An image is a PE header at a page-aligned offset that has an export directory. A PE file at offset 0 is the image
+    the dump was taken of and is not looked at.
     """
     images = []
     first_offset = -base_address % PAGE_SIZE or PAGE_SIZE
