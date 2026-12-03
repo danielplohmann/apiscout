@@ -552,7 +552,7 @@ def cmd_scan(args):
     if args.dynamic:
         dynamic = scout.findDynamicApisInRegions(regions, dll_images) if minidump else scout.findDynamicApis(binary)
         vector_results = scout.addDynamicApisToResults(results, dynamic)
-    vector = scout.getPrimaryVector(scout.getWinApi1024Vectors(vector_results))[1]
+    vector_db, vector = scout.getPrimaryVector(scout.getWinApi1024Vectors(vector_results))
     matches = match_collection(scout, vector["vector"], collection) if collection else None
     best_match = explain_best_match(scout, vector["vector"], collection, matches) if args.explain else None
     if args.json:
@@ -562,6 +562,7 @@ def cmd_scan(args):
             "placed_dlls": placer.placed,
             "apis": results_to_records(results, confidences, include_source=len(db_paths) > 1),
             "apivector": vector["vector"],
+            "apivector_db": vector_db,
             "apis_in_vector": vector["in_api_vector"],
         }
         if dynamic is not None:
