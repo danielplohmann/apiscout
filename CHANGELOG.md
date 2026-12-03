@@ -39,6 +39,7 @@ hits that were reported before, which a release says here.
 - ApiVector: an API of a DLL whose name in the API DB has no `_0x<load address>` at the end sets its bit. The DLL name was cut at its last `_`, so `kernel32.dll` was not recognized and `msvcp_win.dll` was taken for `msvcp`.
 - IDA plugin: the ApiScout view stays open when `ida_scout.py` is started with `-S`. It was opened while IDA was still loading, and IDA closed it again when it restored its window layout.
 - `ty check` passes on macOS and Windows as well: the thread count of `scan --dynamic` asks for `os.sched_getaffinity`, which only Linux has, in a way the type checker follows. Nothing changes at run time.
+- `ApiScout.findDynamicApis()` and `findDynamicApisInRegions()` no longer hang in a forked child process. A child of a process that had already used every thread of the search pool waited forever for threads it doesn't have, so a fork-based `multiprocessing` pool that runs dynamic searches got stuck. A child now starts a pool of its own.
 - Handle early stdout pipe closure on Windows without an error or shutdown traceback.
 - `match` and `scan --collection` no longer fail with `-o FILE`, or on a terminal or pipe that is strict about its encoding, when a sample name of the collection is not valid UTF-8. A file and a UTF-8 terminal or pipe get the name as the bytes it has in the collection, another encoding gets them as backslash escapes.
 - `update` reports an answer of Malpedia that is not JSON as an answer it does not understand, not as a failed request.
