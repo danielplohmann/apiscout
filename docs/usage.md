@@ -54,6 +54,8 @@ Use `--collection` with a scan to rank samples in a collection by API similarity
 apiscout scan dump_0x00400000 --db win7_prof-n_sp1_example.json --collection apivectors.csv
 ```
 
+A collection as large as Malpedia's always has five best matches, however little they share with the vector. `--min-score 0.5` drops the ones that score lower, with `scan` and `match`.
+
 Use `apiscout match 'VECTOR' 'OTHER' --explain` to compare two existing vectors and see which APIs contribute to the score. Quote the vectors when passing them to the shell.
 
 Build your own collection with `apiscout collect <folder>`. Organize the dumps into one subfolder per family. Collection scans use the same dump and DLL placement logic as single scans. They retain the historical proximity filter of 32 bytes and a minimum confidence of 0. Use `--filter 0 --min-confidence 20` to match the single-scan defaults. Use `--jobs` to cap parallel scans and `--refresh` with `--update` to rescan files whose paths already appear in the collection. `--skip-empty` keeps any dump with recovered APIs, including hits outside the vector catalog.
