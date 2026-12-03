@@ -154,16 +154,25 @@ _DLL_SUFFIX = re.compile(r"_0x[0-9a-fA-F]+$")
 
 @functools.cache
 def _getThreads():
-    try:
-        cpus = len(os.sched_getaffinity(0))
-    except AttributeError:  # pragma: no cover - not on every platform
-        cpus = os.cpu_count() or 1
+    # the CPUs this process may run on, where the platform tells them (Linux), all of them otherwise
+    getaffinity = getattr(os, "sched_getaffinity", None)
+    cpus = len(getaffinity(0)) if getaffinity else os.cpu_count() or 1
     return max(1, min(cpus, MAX_THREADS))
 
 
 @functools.cache
 def _getPool():
     return concurrent.futures.ThreadPoolExecutor(_getThreads(), thread_name_prefix="apiscout")
+
+
+if hasattr(os, "register_at_fork"):
+    # a forked child has none of the threads of the pool it inherits, a full pool would never start new ones and every
+    # _map() of the child would wait for them forever: the child starts a pool of its own, for the CPUs it may use
+    def _resetPoolInChild():
+        _getThreads.cache_clear()
+        _getPool.cache_clear()
+
+    os.register_at_fork(after_in_child=_resetPoolInChild)
 
 
 def _map(function, items, parallel=True):

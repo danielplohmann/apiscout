@@ -54,6 +54,8 @@ Use `--collection` with a scan to rank samples in a collection by API similarity
 apiscout scan dump_0x00400000 --db win7_prof-n_sp1_example.json --collection apivectors.csv
 ```
 
+A collection as large as Malpedia's always has five best matches, however little they share with the vector. `--min-score 0.5` drops the ones that score lower, with `scan` and `match`.
+
 Use `apiscout match 'VECTOR' 'OTHER' --explain` to compare two existing vectors and see which APIs contribute to the score. Quote the vectors when passing them to the shell.
 
 Build your own collection with `apiscout collect <folder>`. Organize the dumps into one subfolder per family. Collection scans use the same dump and DLL placement logic as single scans. They retain the historical proximity filter of 32 bytes and a minimum confidence of 0. Use `--filter 0 --min-confidence 20` to match the single-scan defaults. Use `--jobs` to cap parallel scans and `--refresh` with `--update` to rescan files whose paths already appear in the collection. `--skip-empty` keeps any dump with recovered APIs, including hits outside the vector catalog.
@@ -79,6 +81,8 @@ apiscout export "$VECTOR" --png vector.png --html vector.html
 ## Use JSON and standard input
 
 For scans using multiple databases, each pointer record includes the database label in `api_db`.
+
+With more than one API DB (several `--db`, or a DB folder holding several), `apivector` is the vector of the DB that covers the most WinApi1024 APIs (then the highest share of its APIs, and on a full tie the one loaded last), and `apivector_db` says which one that was. It is the label the text report and `api_db` use: the OS name of the DB, with the file name added when two DBs share one. With `--import-table` it is `import_table`.
 
 ```bash
 apiscout scan dump_0x00400000 --json | jq -r '.apis[].api' | sort -u

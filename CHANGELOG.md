@@ -14,6 +14,8 @@ hits that were reported before, which a release says here.
 
 ### Added
 
+- `--min-score S` for `match --collection` and `scan --collection` drops the matches with a score below S (0 to 1, the score as `--json` has it, the list rounds it), before `--max-results` counts them, also from `--json`. A collection always has a best match, however little it shares with the vector; when none is left, the list is empty and `--explain` has nothing to explain.
+- `apiscout scan --json`: `apivector_db` names the API DB that `apivector` comes from, which a scan with several `--db` picks by the number of WinApi1024 APIs it covers.
 - DB builder and DllDownloader: `--def32` and `--def64` take the module-definition (`.def`) file of a DLL and use it to name the exports it has by ordinal only. `mfc42.dll` has about 6,400 of them, which a DB listed as `None<ordinal>` until now. A DEF file of the other bitness, or one that names an export otherwise than the DLL, is not used (#7).
 - Releases: the sdist and wheel of a release come with a GitHub build provenance attestation; `gh attestation verify <file> -R danielplohmann/apiscout` checks a downloaded one.
 
@@ -41,6 +43,8 @@ hits that were reported before, which a release says here.
 
 - ApiVector: an API of a DLL whose name in the API DB has no `_0x<load address>` at the end sets its bit. The DLL name was cut at its last `_`, so `kernel32.dll` was not recognized and `msvcp_win.dll` was taken for `msvcp`.
 - IDA plugin: the ApiScout view stays open when `ida_scout.py` is started with `-S`. It was opened while IDA was still loading, and IDA closed it again when it restored its window layout.
+- `ty check` passes on macOS and Windows as well: the thread count of `scan --dynamic` asks for `os.sched_getaffinity`, which only Linux has, in a way the type checker follows. Nothing changes at run time.
+- `ApiScout.findDynamicApis()` and `findDynamicApisInRegions()` no longer hang in a forked child process. A child of a process that had already used every thread of the search pool waited forever for threads it doesn't have, so a fork-based `multiprocessing` pool that runs dynamic searches got stuck. A child now starts a pool of its own.
 - Handle early stdout pipe closure on Windows without an error or shutdown traceback.
 - `match` and `scan --collection` no longer fail with `-o FILE`, or on a terminal or pipe that is strict about its encoding, when a sample name of the collection is not valid UTF-8. A file and a UTF-8 terminal or pipe get the name as the bytes it has in the collection, another encoding gets them as backslash escapes.
 - `update` reports an answer of Malpedia that is not JSON as an answer it does not understand, not as a failed request.
