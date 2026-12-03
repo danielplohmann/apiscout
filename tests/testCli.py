@@ -100,6 +100,7 @@ class CliTestSuite(unittest.TestCase):
         document = json.loads(output)
         self.assertEqual(["InterlockedIncrement", "WaitForSingleObjectEx"], [api["api"] for api in document["apis"]])
         self.assertEqual([DB_PATH], document["api_dbs"])
+        self.assertEqual("Windows 7", document["apivector_db"])
         self.assertTrue(document["apivector"])
         with tempfile.TemporaryDirectory() as directory:
             target = os.path.join(directory, "result.json")
@@ -107,6 +108,28 @@ class CliTestSuite(unittest.TestCase):
             self.assertEqual((0, ""), (code, output))
             with open(target) as f_result:
                 self.assertEqual(document, json.load(f_result))
+
+    def testPrimaryVectorSourceAcrossDatabases(self):
+        with open(DB_PATH) as f_db:
+            db = json.load(f_db)
+        dll = db["dlls"].pop("32_6.1.7601.17514_KernelBase.dll")
+        dll["exports"][0]["name"] = "CreateFileW"
+        db["dlls"]["32_6.1.7601.17514_kernel32.dll_0x7d850000"] = dll
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "alternative.json")
+            with open(path, "w") as f_db:
+                json.dump(db, f_db)
+            # Both DBs have the same OS name. Only the alternative contributes a bit.
+            for first, second, label in (
+                (DB_PATH, path, "Windows 7 (alternative.json)"),
+                (path, DB_PATH, "Windows 7"),
+            ):
+                with self.subTest(first=first):
+                    code, output, _ = run("scan", DUMP_PATH, "--db", first, "--db", second, "--json")
+                    self.assertEqual(0, code)
+                    document = json.loads(output)
+                    self.assertEqual(1, document["apis_in_vector"])
+                    self.assertEqual(label, document["apivector_db"])
 
     def testScanErrors(self):
         code, output, errors = run("scan", "no_such_file", "--db", DB_PATH)
@@ -128,6 +151,7 @@ class CliTestSuite(unittest.TestCase):
             code, output, _ = run("scan", pe_path, "--import-table", "--json")
             self.assertEqual(0, code)
             self.assertEqual(["CreateFileW", "recv", "send"], [api["api"] for api in json.loads(output)["apis"]])
+            self.assertEqual("import_table", json.loads(output)["apivector_db"])
         code, _, errors = run("scan", DUMP_PATH, "--import-table")
         self.assertEqual(1, code)
         self.assertIn("not a PE file", errors)
@@ -139,7 +163,7 @@ class CliTestSuite(unittest.TestCase):
                 f_collection.write(f"family;sample;1;1;{VECTOR}\n")
             code, output, _ = run("scan", DUMP_PATH, "--db", DB_PATH, "--collection", collection)
             self.assertEqual(0, code)
-            self.assertIn("Collection Results", output)
+            self.assertIn("No API overlap", output)
             document = json.loads(run("scan", DUMP_PATH, "--db", DB_PATH, "--collection", collection, "--json")[1])
             self.assertEqual(1, document["collection_matches"]["vectors_in_collection"])
             # found out before the scan, and without traceback
@@ -325,9 +349,8 @@ class CliTestSuite(unittest.TestCase):
             args = ["scan", DUMP_PATH, "--db", DB_PATH, "--base-addr", "0x1000", "-c", collection]
             code, output, _ = run(*args, "--explain")
             self.assertEqual(0, code)
-            self.assertIn("Best match: family - sample - ", output)
-            self.assertIn("Best match: family - sample - ", output)
-            self.assertIn("APIs only in vector B, top", output)
+            self.assertIn("No API overlap", output)
+            self.assertNotIn("Best match:", output)
             document = json.loads(run(*args, "--explain", "--json")[1])
             self.assertEqual("family", document["best_match"]["family"])
             self.assertEqual([], document["best_match"]["shared"])
@@ -526,8 +549,9 @@ class CliTestSuite(unittest.TestCase):
             self.skipTest("the workers only see the patched function when they are forked")
         with tempfile.TemporaryDirectory() as directory:
             os.mkdir(os.path.join(directory, "family"))
-            with open(os.path.join(directory, "family", "x_dump"), "wb") as f_dump:
-                f_dump.write(b"dump")
+            for name in ("x_dump", "y_dump"):
+                with open(os.path.join(directory, "family", name), "wb") as f_dump:
+                    f_dump.write(b"dump")
             target = os.path.join(directory, "collection.csv")
             real_create = cli.create_crawler
             calls = []
