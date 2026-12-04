@@ -8,7 +8,7 @@ A memory dump can still contain resolved API addresses when its import table is 
 
 ## Quick start
 
-Install ApiScout with Python 3.10 or newer.
+Install ApiScout with Python 3.11 or newer.
 
 ```bash
 python -m pip install apiscout
@@ -64,7 +64,7 @@ Report bugs or ask questions in [GitHub issues](https://github.com/danielplohman
 
 ```bash
 uv sync
-uv run python -m unittest discover -s tests -p "test*.py" -t .
+uv run pytest
 uv run ruff check && uv run ruff format --check && uv run ty check
 ```
 

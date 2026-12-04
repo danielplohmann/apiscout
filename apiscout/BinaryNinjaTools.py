@@ -1,5 +1,4 @@
-"""
-ApiScout for Binary Ninja: scans the memory of a BinaryView for API addresses and annotates the references found.
+"""ApiScout for Binary Ninja: scans the memory of a BinaryView for API addresses and annotates the references found.
 
 Headless (Binary Ninja's Python API):
 
@@ -48,7 +47,7 @@ def _info(text):
 
 
 def get_memory(bv):
-    """the bytes of the view's segments, adjacent ones merged into one buffer: {start address: bytes}"""
+    """The bytes of the view's segments, adjacent ones merged into one buffer: {start address: bytes}."""
     result = {}
     block_start = None
     block_end = None
@@ -79,7 +78,7 @@ def get_dll_name(row):
 
 
 def get_api_name(row):
-    """the name given to the location, an API exported by ordinal only is named after its DLL and ordinal"""
+    """The name given to the location, an API exported by ordinal only is named after its DLL and ordinal."""
     match = ORDINAL_ONLY.match(str(row[3]))
     if match:
         return "{}_ordinal_{}".format(re.sub(r"\W", "_", get_dll_name(row)), match.group("ordinal"))
@@ -96,9 +95,9 @@ def _count_references(bv, address):
 
 
 def get_result_rows(bv, results, confidences=None, confidence_scores=None):
-    """
-    unique API references over the results of all API DBs as rows [address, API address, DLL, API, references],
-    without pointers into the view's own memory
+    """Unique API references over the results of all API DBs, without pointers into the view's own memory.
+
+    Rows of [address, API address, DLL, API, references].
     """
     rows = {}
     for map_name, entries in results.items():
@@ -115,9 +114,11 @@ def get_result_rows(bv, results, confidences=None, confidence_scores=None):
 
 
 def scan(bv, db_paths, ignore_aslr_offsets=False, task=None, modules=None, *, confidence_scores=None):
-    """the API references found in the view's memory with the given API DBs as rows, see get_result_rows().
+    """The API references found in the view's memory with the given API DBs as rows, see get_result_rows().
+
     The DLLs of the API DBs are placed where the module list in the file `modules` has them, as `apiscout scan
-    --modules` does; raises ModuleListError if it can not be used."""
+    --modules` does; raises ModuleListError if it can not be used.
+    """
     placer = placer_for_modules(modules)
     scout = ApiScout()
     scout.ignoreAslrOffsets(ignore_aslr_offsets)
@@ -169,7 +170,7 @@ def scan(bv, db_paths, ignore_aslr_offsets=False, task=None, modules=None, *, co
 
 
 def filter_by_distance(rows, distance):
-    """only the rows with another API reference within the given distance, 0 keeps all of them"""
+    """Only the rows with another API reference within the given distance, 0 keeps all of them."""
     return ApiScout._getFilteredList(distance, rows) if distance else list(rows)
 
 
@@ -181,7 +182,7 @@ def _select_rows(rows, distance, confidence_scores, min_confidence):
 
 
 class PrototypeResolver:
-    """finds the prototype of an API in the type libraries of the view's platform"""
+    """Finds the prototype of an API in the type libraries of the view's platform."""
 
     def __init__(self, bv):
         self.bv = bv
@@ -201,7 +202,7 @@ class PrototypeResolver:
         return self._all_libraries
 
     def resolve(self, dll_name, api_name):
-        """(function type, type library, name of the object in the library) of the API or None"""
+        """(function type, type library, name of the object in the library) of the API or None."""
         key = (dll_name.lower(), api_name)
         if key not in self._cache:
             self._cache[key] = self._resolve(dll_name, api_name)
@@ -225,9 +226,9 @@ class PrototypeResolver:
 
 
 def _uses_as_pointer(reference, address, size):
-    """
-    whether the instruction of a code reference only reads or writes a pointer of the given size at the address, as
-    `call [address]`, `mov edi, [address]` and `mov [address], eax` do. That is how code uses the slot of an import
+    """Whether the instruction of a code reference only reads or writes a pointer of the given size at the address.
+
+    As `call [address]`, `mov edi, [address]` and `mov [address], eax` do. That is how code uses the slot of an import
     and no sign of code at the address. False where the address is a value (`call address`, `push address`), where
     the access is of another size (`cmp byte [address], 0xcc`) or where the address is not found in the IL of the
     instruction.
@@ -264,9 +265,9 @@ def _uses_as_pointer(reference, address, size):
 
 
 def _is_referenced(bv, function):
-    """
-    whether the function is an entry of the view or something refers to it otherwise than code does to a pointer
-    in its place. The linear sweep also finds functions in a table of imports, and the calls through its first
+    """Whether the function is an entry of the view or referred to otherwise than by code through a pointer there.
+
+    The linear sweep also finds functions in a table of imports, and the calls through its first
     pointer are then code references to its start.
     """
     if function.start == bv.entry_point or any(entry.start == function.start for entry in bv.entry_functions):
@@ -283,8 +284,8 @@ def _is_referenced(bv, function):
 
 
 def _check_location(bv, address, size):
-    """
-    (the reason why no pointer can be defined at the location or None, the functions in the way of the pointer).
+    """(the reason why no pointer can be defined at the location or None, the functions in the way of the pointer).
+
     Functions in the way are those that nothing refers to, e.g. found by the linear sweep in a table of pointers.
     """
     if size not in (4, 8):
@@ -320,7 +321,7 @@ def _set_name(bv, address, name, symbol_type):
 
 
 def _apply(bv, row, resolver):
-    """annotate one location, returns the outcome"""
+    """Annotate one location, returns the outcome."""
     address = row[0]
     size = get_bitness(row) // 8
     name = get_api_name(row)
@@ -371,8 +372,8 @@ def _refresh_status(bv, status, rows=()):
 
 
 def annotate(bv, rows, status=None, task=None):
-    """
-    annotate the given rows, a description of the outcome per row is stored in the optional dict status.
+    """Annotate the given rows, a description of the outcome per row is stored in the optional dict status.
+
     Returns (number annotated, number skipped).
     """
     if status is None:
@@ -451,10 +452,10 @@ def get_state(bv):
 def scan_and_annotate(
     bv, db_paths, ignore_aslr_offsets=False, distance=0, task=None, modules=None, *, min_confidence=0
 ):
-    """
-    scan the view with the given API DBs and annotate all references found, with distance > 0 only those with
-    another reference within this many bytes. modules is the file with the module list that gives the load addresses
-    of the DLLs (lines of hex load address and DLL path, as `apiscout scan --modules`).
+    """Scan the view with the given API DBs and annotate all references found.
+
+    With distance > 0 only those with another reference within this many bytes. modules is the file with the module list
+    that gives the load addresses of the DLLs (lines of hex load address and DLL path, as `apiscout scan --modules`).
     min_confidence (0 to 100) limits annotation to hits at or above that score.
     Returns the state also kept in bv.session_data["apiscout"]:
     {"rows": rows found, "status": {row[:4]: outcome}, "annotated": number, "skipped": number}.
@@ -509,7 +510,7 @@ def _minimum_confidence(field):
 
 
 def ask_parameters(for_annotation=False):
-    """the API DBs and options chosen in a form, None if cancelled or nothing chosen"""
+    """The API DBs and options chosen in a form, None if cancelled or nothing chosen."""
     db_files = []
     listed = set()
     for folder in get_db_folders():
@@ -565,8 +566,11 @@ def ask_parameters(for_annotation=False):
 
 
 def get_report_rows(rows, confidence):
-    """(the rows a report lists, a note on those it leaves out): of more than REPORT_MAX_ROWS those with the highest
-    confidence, as the rows that are left out are mostly chance hits"""
+    """The rows a report lists and a note on those it leaves out.
+
+    Of more than REPORT_MAX_ROWS, those with the highest confidence, as the rows that are left out are mostly chance
+    hits.
+    """
     if len(rows) <= REPORT_MAX_ROWS:
         return rows, ""
     ranked = sorted(range(len(rows)), key=lambda index: (-confidence.get(tuple(rows[index][:4]), 0), index))

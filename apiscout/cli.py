@@ -1,4 +1,4 @@
-"""the apiscout command line tool, see `apiscout --help`"""
+"""The apiscout command line tool, see `apiscout --help`."""
 
 import argparse
 import codecs
@@ -89,11 +89,11 @@ Quote vectors, they contain characters that are special to the shell.
 
 
 class CliError(Exception):
-    """an expected error, reported without traceback"""
+    """An expected error, reported without traceback."""
 
 
 class VersionAction(argparse.Action):
-    """argparse's own --version formats its output with a theme, which imports a module for colors (11 ms)"""
+    """argparse's own --version formats its output with a theme, which imports a module for colors (11 ms)."""
 
     def __init__(self, option_strings, dest=argparse.SUPPRESS, default=argparse.SUPPRESS, help=None):
         super().__init__(option_strings, dest=dest, default=default, nargs=0, help=help)
@@ -122,8 +122,10 @@ class Parser(argparse.ArgumentParser):
 
 
 def get_default_db_dir():
-    """the folder searched for API DBs and collections: $APISCOUT_DB_DIR, ./dbs, the folder of downloaded DBs
-    or the dbs folder of a checkout"""
+    """The folder searched for API DBs and collections.
+
+    $APISCOUT_DB_DIR, ./dbs, the folder of downloaded DBs or the dbs folder of a checkout.
+    """
     directories = db_index.default_db_dirs()
     return next(
         (path for path in directories if db_index.db_paths(path)),
@@ -192,7 +194,7 @@ def check_file(path, what):
 
 
 def check_output(path):
-    """found out before the work, not after it"""
+    """Found out before the work, not after it."""
     if not path or path == "-":
         return
     if os.path.isdir(path):
@@ -226,7 +228,7 @@ def match_collection(scout, vector, collection):
 
 
 def drop_weak_matches(args, matches):
-    """drops the matches of a collection with a score below --min-score"""
+    """Drops the matches of a collection with a score below --min-score."""
     if not args.min_score:
         return
     results = matches["match_results"]
@@ -260,7 +262,7 @@ def explain_pair(scout, vector_a, vector_b):
 
 
 def explain_best_match(scout, vector, collection, matches):
-    """the explanation of the best match of the collection, which is first in matches, None if --min-score left none"""
+    """The explanation of the best match of the collection, which is first in matches, None if --min-score left none."""
     if not matches["match_results"]:
         return None
     family, sample, _ = matches["match_results"][0]
@@ -338,7 +340,7 @@ def read_input(path):
 
 
 def read_vector(value):
-    """a vector given as - is read from standard input, plain or within the JSON result of scan"""
+    """A vector given as - is read from standard input, plain or within the JSON result of scan."""
     if value != "-":
         return value
     if sys.stdin.isatty():
@@ -356,7 +358,7 @@ def read_vector(value):
 
 
 def results_to_records(results, confidences=None, include_source=False):
-    """JSON records of the hits, with their confidence from ApiScout.getConfidences() where it is given"""
+    """JSON records of the hits, with their confidence from ApiScout.getConfidences() where it is given."""
     records = []
     for api_map_name in results:
         for api in results[api_map_name]:
@@ -413,7 +415,7 @@ def flush_stdout():
 
 
 def write_output(text, output_path):
-    """to the file given with --output, or to standard output"""
+    """To the file given with --output, or to standard output."""
     if output_path and output_path != "-":
         with open(output_path, "w", encoding="utf-8") as f_out:
             write_text(f_out, text)
@@ -433,9 +435,12 @@ def write_text(stream, text):
 
 
 def write_unencodable(stream, text):
-    """writes text with characters the stream has no bytes for. A name that is not valid UTF-8 (the sample of a
+    """Writes text with characters the stream has no bytes for.
+
+    A name that is not valid UTF-8 (the sample of a
     collection, a path) was read with surrogate escapes: as UTF-8 it is written as the bytes it had. Everything else
-    becomes a backslash escape."""
+    becomes a backslash escape.
+    """
     errors = stream.errors
     try:
         if codecs.lookup(stream.encoding).name == "utf-8":
@@ -453,7 +458,7 @@ def write_unencodable(stream, text):
 
 
 def write_file(write, output_path):
-    """lets write(path) produce a file, - sends its content to standard output instead"""
+    """Lets write(path) produce a file, - sends its content to standard output instead."""
     if output_path != "-":
         write(output_path)
         return
@@ -471,13 +476,13 @@ def write_file(write, output_path):
 
 
 def report(args, message):
-    """progress and results that are not the output of the command go to standard error"""
+    """Progress and results that are not the output of the command go to standard error."""
     if not args.quiet:
         print(message, file=sys.stderr)
 
 
 def report_placements(args, placer):
-    """how many DLLs of each API DB were placed at the addresses the dump tells, and from which source"""
+    """How many DLLs of each API DB were placed at the addresses the dump tells, and from which source."""
     from .LoadAddresses import describe_placements
 
     for line in describe_placements(placer):
@@ -895,8 +900,11 @@ def get_token_path():
 
 
 def read_token(token_path):
-    """the Malpedia API token of a file. It is sent in a header, so it is one word of ASCII. PowerShell and Notepad
-    write a file as UTF-16 or with a byte order mark."""
+    """The Malpedia API token of a file.
+
+    It is sent in a header, so it is one word of ASCII. PowerShell and Notepad
+    write a file as UTF-16 or with a byte order mark.
+    """
     with open(token_path, "rb") as f_token:
         content = f_token.read()
     encoding = "utf-16" if content[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
@@ -911,8 +919,11 @@ def read_token(token_path):
 
 
 def read_remote_version(response):
-    """the version of the collection that Malpedia has. requests reports an answer that is not JSON as a failed
-    request (its JSONDecodeError is a RequestException), while the request went well and the answer is what is wrong."""
+    """The version of the collection that Malpedia has.
+
+    requests reports an answer that is not JSON as a failed
+    request (its JSONDecodeError is a RequestException), while the request went well and the answer is what is wrong.
+    """
     try:
         version = response.json()["version"]
     except (ValueError, KeyError, TypeError, RecursionError):
@@ -1046,7 +1057,7 @@ def cmd_dbs(args):
 
 
 def get_download_ref():
-    """the git tag of the installed version, so that code and DBs match; master for a checkout that is not installed"""
+    """The git tag of the installed version, so that code and DBs match; master for a checkout that is not installed."""
     version = get_version()
     return f"v{version}" if re.fullmatch(r"\d+(\.\d+)*", version) else "master"
 
@@ -1372,7 +1383,7 @@ def build_parser():
 
 
 def read_version(metadata_dir):
-    """the Version in the METADATA (of a dist-info folder) or the PKG-INFO (of an egg-info folder), None if there is none"""
+    """The Version in the METADATA (of a dist-info folder) or the PKG-INFO (of an egg-info folder), None if there is none."""
     for filename in ("METADATA", "PKG-INFO"):
         try:
             with open(os.path.join(metadata_dir, filename), encoding="utf-8") as f_metadata:
@@ -1386,9 +1397,11 @@ def read_version(metadata_dir):
 
 
 def get_version():
-    """the installed version, which is the one importlib.metadata.version() finds. The metadata of the installation is read
-    directly: importlib.metadata takes 30 ms to import and to find it, as much as numpy, and every command looks the
-    version up for its help."""
+    """The installed version, which is the one importlib.metadata.version() finds.
+
+    The metadata of the installation is read directly: importlib.metadata takes 30 ms to import and to find it, as much
+    as numpy, and every command looks the version up for its help.
+    """
     for folder in sys.path:
         try:
             names = os.listdir(folder or ".")
