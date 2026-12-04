@@ -41,6 +41,7 @@ hits that were reported before, which a release says here.
 
 ### Fixed
 
+- Binary Ninja: the extension manager installs numpy with the plugin. extensions.binary.ninja reads the dependencies of a plugin from `requirements.txt` at the root of the repository and ignores `dependencies` in `plugin.json`, so 3.0.0 came without it and scanned with the slower plain loops.
 - ApiVector: an API of a DLL whose name in the API DB has no `_0x<load address>` at the end sets its bit. The DLL name was cut at its last `_`, so `kernel32.dll` was not recognized and `msvcp_win.dll` was taken for `msvcp`.
 - IDA plugin: the ApiScout view stays open when `ida_scout.py` is started with `-S`. It was opened while IDA was still loading, and IDA closed it again when it restored its window layout.
 - `ty check` passes on macOS and Windows as well: the thread count of `scan --dynamic` asks for `os.sched_getaffinity`, which only Linux has, in a way the type checker follows. Nothing changes at run time.

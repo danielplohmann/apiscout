@@ -624,6 +624,9 @@ class BinaryNinjaImportTest(unittest.TestCase):
         self.assertEqual(["python3"], metadata["api"])
         # the package comes with the repository, only its dependencies are installed
         self.assertEqual(["numpy"], metadata["dependencies"]["pip"])
+        # extensions.binary.ninja takes the dependencies from requirements.txt at the root, not from plugin.json
+        with open(os.path.join(REPO_DIR, "requirements.txt")) as f_requirements:
+            self.assertEqual(metadata["dependencies"]["pip"], f_requirements.read().split())
 
 
 class MemoryTest(unittest.TestCase):
